@@ -1,0 +1,15 @@
+{
+  "name": "adaptive-quality-bg",
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "build": "node build.js"
+  },
+  "dependencies": {
+    "vgpu": "^0.6.0",
+    "@pmndrs/detect-gpu": "^3.0.32"
+  },
+  "devDependencies": {
+    "esbuild": "^0.25.0"
+  }
+}

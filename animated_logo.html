@@ -1,0 +1,437 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Beyond Destiny Heat Shader Demo</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@800;900&display=swap" rel="stylesheet">
+  <style>
+    body {
+      background-color: #000000;
+      color: #ffffff;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      margin: 0;
+      overflow-x: hidden;
+      font-family: 'Outfit', sans-serif;
+    }
+  </style>
+</head>
+<body class="p-8">
+  <div class="text-center max-w-4xl mx-auto space-y-4">
+    <div class="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full backdrop-blur-xl bg-white/[0.05] border border-white/20 shadow-lg">
+      <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+      <span class="text-[11px] font-extrabold tracking-widest uppercase text-slate-300">Early Oncology Risk & Triage Platform</span>
+    </div>
+
+    <!-- Title Container with BEYOND in solid white and DESTINY with Animated Heat Shader -->
+    <div class="relative w-full max-w-5xl mx-auto flex items-center justify-center gap-3 sm:gap-4 md:gap-5 my-4 select-none">
+      <span class="text-5xl sm:text-6xl md:text-7xl lg:text-8xl font-black tracking-tight text-white drop-shadow-[0_4px_30px_rgba(0,0,0,0.9)] leading-none inline-block font-sans select-none shrink-0">
+        BEYOND
+      </span>
+      <div class="relative inline-flex items-center justify-center h-[60px] sm:h-[80px] md:h-[105px] lg:h-[130px] w-[210px] sm:w-[280px] md:w-[370px] lg:w-[460px] shrink-0">
+        <canvas id="beyond-destiny-canvas" class="w-full h-full block" style="filter: drop-shadow(0 0 42px rgba(192, 132, 252, 0.60));"></canvas>
+      </div>
+    </div>
+
+    <p class="text-base sm:text-lg md:text-xl font-medium text-slate-300/90 max-w-xl mx-auto tracking-wide">
+      Because <span class="text-white font-semibold">your genetics</span> are not your destiny.
+    </p>
+
+    <!-- Controls to test different color palettes -->
+    <div class="pt-8 flex items-center justify-center gap-3">
+      <button onclick="setPalette('violet')" class="px-4 py-2 rounded-xl text-xs font-bold border border-purple-500/50 bg-purple-950/40 text-purple-200 hover:scale-105 transition-all">Theme 2: Orchid & Violet</button>
+      <button onclick="setPalette('inferno')" class="px-4 py-2 rounded-xl text-xs font-bold border border-amber-500/50 bg-amber-950/40 text-amber-200 hover:scale-105 transition-all">Inferno: Thermal Amber</button>
+      <button onclick="setPalette('frost')" class="px-4 py-2 rounded-xl text-xs font-bold border border-sky-500/50 bg-sky-950/40 text-sky-200 hover:scale-105 transition-all">Frost: Electric Cyan</button>
+    </div>
+  </div>
+
+  <script>
+    const canvas = document.getElementById('beyond-destiny-canvas');
+    const gl = canvas.getContext('webgl2', { alpha: true, antialias: true, premultipliedAlpha: false });
+
+    if (!gl) {
+      console.error('WebGL2 not supported');
+    }
+
+    // 1. Vertex Shader
+    const vsSource = `#version 300 es
+    in vec2 a_position;
+    out vec2 v_uv;
+    void main() {
+      v_uv = (a_position + 1.0) * 0.5;
+      gl_Position = vec4(a_position, 0.0, 1.0);
+    }`;
+
+    // 2. Fragment Shader: Thermal Liquid Heat Flow with OG Sunlight Effect
+    const fsSource = `#version 300 es
+    precision highp float;
+    in vec2 v_uv;
+    out vec4 fragColor;
+
+    uniform sampler2D u_image;
+    uniform float u_time;
+    uniform vec4 u_colors[6];
+    uniform int u_colorsCount;
+    uniform float u_angle;
+    uniform float u_innerGlow;
+    uniform float u_contour;
+
+    #define PI 3.14159265358979323846
+    #define TWO_PI 6.28318530718
+
+    // OG Paper Shaders Math Helpers
+    float circle(vec2 uv, vec2 c, vec2 r) {
+      return 1.0 - smoothstep(r.x, r.y, length(uv - c));
+    }
+
+    float lst(float edge0, float edge1, float x) {
+      return clamp((x - edge0) / (edge1 - edge0), 0.0, 1.0);
+    }
+
+    float sst(float edge0, float edge1, float x) {
+      return smoothstep(edge0, edge1, x);
+    }
+
+    // Simplex Noise for Organic Thermal Fluid Turbulence
+    vec3 mod289(vec3 x) { return x - floor(x * (1.0 / 289.0)) * 289.0; }
+    vec2 mod289(vec2 x) { return x - floor(x * (1.0 / 289.0)) * 289.0; }
+    vec3 permute(vec3 x) { return mod289(((x*34.0)+1.0)*x); }
+    float snoise(vec2 v) {
+      const vec4 C = vec4(0.211324865405187, 0.366025403784439, -0.577350269189626, 0.024390243902439);
+      vec2 i = floor(v + dot(v, C.yy));
+      vec2 x0 = v - i + dot(i, C.xx);
+      vec2 i1 = (x0.x > x0.y) ? vec2(1.0, 0.0) : vec2(0.0, 1.0);
+      vec4 x12 = x0.xyxy + C.xxzz;
+      x12.xy -= i1;
+      i = mod289(i);
+      vec3 p = permute(permute(i.y + vec3(0.0, i1.y, 1.0)) + i.x + vec3(0.0, i1.x, 1.0));
+      vec3 m = max(0.5 - vec3(dot(x0, x0), dot(x12.xy, x12.xy), dot(x12.zw, x12.zw)), 0.0);
+      m = m * m;
+      m = m * m;
+      vec3 x = 2.0 * fract(p * C.www) - 1.0;
+      vec3 h = abs(x) - 0.5;
+      vec3 ox = floor(x + 0.5);
+      vec3 a0 = x - ox;
+      m *= 1.79284291400159 - 0.85373472095314 * (a0*a0 + h*h);
+      vec3 g;
+      g.x = a0.x * x0.x + h.x * x0.y;
+      g.yz = a0.yz * x12.xz + h.yz * x12.yw;
+      return 130.0 * dot(m, g);
+    }
+
+    // OG Paper Shaders Travelling Sun / Sunlight Shape
+    float sunShadowShape(vec2 uv, float t) {
+      vec2 scaledUV = uv;
+      float posY = mix(-0.8, 1.8, t);
+
+      scaledUV.y -= 0.5;
+      float mainCircleScale = sst(0.0, 0.8, posY) * lst(1.4, 0.9, posY);
+      scaledUV *= vec2(1.0, 1.0 + 1.6 * mainCircleScale);
+      scaledUV.y += 0.5;
+
+      float innerR = 0.35;
+      float outerR = 1.0 - 0.3 * (sst(0.1, 0.2, t) * (1.0 - sst(0.2, 0.5, t)));
+      float s = circle(scaledUV, vec2(0.5, posY - 0.2), vec2(innerR, outerR));
+      s = pow(s, 1.4) * 1.25;
+
+      // OG Top flattener: produces the sweeping sunlight horizon
+      float pos = posY - uv.y;
+      float edge = 1.2;
+      float topFlattener = lst(-0.4, 0.0, pos) * (1.0 - sst(0.0, edge, pos));
+      topFlattener = pow(topFlattener, 3.0);
+      float topFlattenerMixer = 1.0 - sst(0.0, 0.3, pos);
+      s = mix(topFlattener, s, topFlattenerMixer);
+
+      return clamp(s, 0.0, 1.0);
+    }
+
+    void main() {
+      vec2 uv = v_uv;
+      vec4 mask = texture(u_image, uv);
+
+      // Discard or make transparent outside the text letterforms
+      if (mask.a < 0.04) {
+        fragColor = vec4(0.0);
+        return;
+      }
+
+      // Rotate coordinates slightly for dynamic diagonal sweep
+      float rad = u_angle * PI / 180.0;
+      vec2 center = vec2(0.5);
+      vec2 rotUV = uv - center;
+      rotUV = vec2(
+        rotUV.x * cos(rad) - rotUV.y * sin(rad),
+        rotUV.x * sin(rad) + rotUV.y * cos(rad)
+      ) + center;
+
+      // Multi-frequency thermal noise ripples
+      float tNoise = u_time * 0.35;
+      float n1 = snoise(rotUV * 2.8 - vec2(tNoise * 0.30, tNoise * 0.16));
+      float n2 = snoise(rotUV * 5.2 + vec2(tNoise * 0.20, -tNoise * 0.25)) * 0.5;
+      float noiseVal = (n1 + n2) * 0.5;
+
+      // --- OG SUNLIGHT EFFECT (3-Phase Traveling Solar Passes) ---
+      float t = mod(u_time * 0.12 - 0.3, 1.0);
+      float tCopy1 = mod(t + 0.333333, 1.0);
+      float tCopy2 = mod(t + 0.666667, 1.0);
+
+      // 1. OG Sunlight Shapes
+      float s1 = sunShadowShape(rotUV, t);
+      float s2 = sunShadowShape(rotUV, tCopy1);
+      float s3 = sunShadowShape(rotUV, tCopy2);
+
+      // 2. Traveling Sun Centers & Radiant Solar Bloom
+      vec2 sunPos1 = vec2(0.5, mix(-0.8, 1.8, t));
+      vec2 sunPos2 = vec2(0.5, mix(-0.8, 1.8, tCopy1));
+      vec2 sunPos3 = vec2(0.5, mix(-0.8, 1.8, tCopy2));
+
+      // Intense glowing Sunlight Core (the bright Sun disc passing through)
+      float sunCore1 = circle(rotUV, sunPos1, vec2(0.04, 0.36));
+      float sunCore2 = circle(rotUV, sunPos2, vec2(0.04, 0.36));
+      float sunCore3 = circle(rotUV, sunPos3, vec2(0.04, 0.36));
+      float totalSunCore = max(sunCore1, max(sunCore2, sunCore3));
+
+      // Radial Sunlight Flare & Beams
+      float sunFlare1 = pow(max(0.0, 1.0 - length(rotUV - sunPos1) * 1.35), 2.2);
+      float sunFlare2 = pow(max(0.0, 1.0 - length(rotUV - sunPos2) * 1.35), 2.2);
+      float sunFlare3 = pow(max(0.0, 1.0 - length(rotUV - sunPos3) * 1.35), 2.2);
+      float totalSunFlare = max(sunFlare1, max(sunFlare2, sunFlare3));
+
+      // Sweeping Sunlight Rays (diagonal lens-flare shimmer across the letters)
+      float sunRays = pow(sin((rotUV.x * 2.8 + rotUV.y * 1.6 - u_time * 0.8) * PI) * 0.5 + 0.5, 5.0) * (totalSunFlare * 0.85 + 0.25);
+
+      // --- THERMAL WAVE & CONTOUR RIDGES ---
+      float wave = sin((rotUV.x * 2.2 + rotUV.y * 1.3 + noiseVal * 0.65) * TWO_PI - tNoise * 1.4) * 0.5 + 0.5;
+
+      // Fine glowing contour isolines from the Paper Shader
+      float isoline = sin((rotUV.x * 3.4 + rotUV.y * 1.8 + noiseVal * 0.75) * 11.5 - tNoise * 1.1);
+      float contour = smoothstep(0.72, 0.98, isoline) * u_contour;
+
+      // Edge proximity and inner glow
+      float distFromEdge = mask.a;
+      float edgeGlow = pow(distFromEdge, 1.4) * u_innerGlow;
+
+      // OG Inner Modulation: mix base with the traveling sunlight shapes
+      float inner = 0.85 + 0.15 * (1.0 - edgeGlow);
+      inner = mix(inner, 0.08, s1);
+      inner = mix(inner, 0.08, s2);
+      inner = mix(inner, 0.08, s3);
+      inner = pow(clamp(inner, 0.0, 1.0), 1.2);
+
+      // Composite thermal heat intensity [0.0 to 1.0]
+      float heat = clamp(inner * 0.55 + wave * 0.35 + contour * 0.30 + noiseVal * 0.18, 0.0, 1.0);
+
+      // Map heat through the multi-stop gradient (u_colors)
+      float count = float(u_colorsCount);
+      float mixer = heat * (count - 1.0);
+      int idx = int(floor(mixer));
+      float fracMix = fract(mixer);
+
+      vec4 colA = u_colors[0];
+      vec4 colB = u_colors[1];
+
+      for (int i = 0; i < 5; i++) {
+        if (i == idx) {
+          colA = u_colors[i];
+          colB = u_colors[i + 1];
+          break;
+        }
+      }
+
+      vec4 gradientColor = mix(colA, colB, fracMix);
+
+      // --- RADIANT SUNLIGHT COLOR BLEND ---
+      // Brilliant golden-white solar spectrum (pure warm sunlight)
+      vec3 sunLightTint = vec3(1.0, 0.94, 0.80);
+      
+      // Specular solar highlights: sunlight glints intensely on contour ridges and letter edges
+      vec3 solarGleam = sunLightTint * (totalSunCore * 0.80 + totalSunFlare * 0.45 + sunRays * 0.40);
+      gradientColor.rgb += solarGleam;
+
+      // Specular ridge sheen catching the sunlight
+      gradientColor.rgb += vec3(contour * (0.35 + totalSunFlare * 0.45));
+
+      // Modulate final alpha by the text mask
+      fragColor = vec4(gradientColor.rgb, mask.a * gradientColor.a);
+    }`;
+
+    // Compile helper
+    function createShader(gl, type, source) {
+      const shader = gl.createShader(type);
+      gl.shaderSource(shader, source);
+      gl.compileShader(shader);
+      if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) {
+        console.error('Shader compile error:', gl.getShaderInfoLog(shader));
+        gl.deleteShader(shader);
+        return null;
+      }
+      return shader;
+    }
+
+    const vs = createShader(gl, gl.VERTEX_SHADER, vsSource);
+    const fs = createShader(gl, gl.FRAGMENT_SHADER, fsSource);
+    const program = gl.createProgram();
+    gl.attachShader(program, vs);
+    gl.attachShader(program, fs);
+    gl.linkProgram(program);
+
+    if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
+      console.error('Program link error:', gl.getProgramInfoLog(program));
+    }
+
+    gl.useProgram(program);
+
+    // Quad geometry
+    const quadBuffer = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, quadBuffer);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([
+      -1, -1,
+       1, -1,
+      -1,  1,
+      -1,  1,
+       1, -1,
+       1,  1
+    ]), gl.STATIC_DRAW);
+
+    const posLoc = gl.getAttribLocation(program, 'a_position');
+    gl.enableVertexAttribArray(posLoc);
+    gl.vertexAttribPointer(posLoc, 2, gl.FLOAT, false, 0, 0);
+
+    // Uniform locations
+    const uTimeLoc = gl.getUniformLocation(program, 'u_time');
+    const uColorsCountLoc = gl.getUniformLocation(program, 'u_colorsCount');
+    const uColorsLoc = gl.getUniformLocation(program, 'u_colors');
+    const uAngleLoc = gl.getUniformLocation(program, 'u_angle');
+    const uInnerGlowLoc = gl.getUniformLocation(program, 'u_innerGlow');
+    const uContourLoc = gl.getUniformLocation(program, 'u_contour');
+
+    // Color Palettes
+    const palettes = {
+      violet: [
+        [0.08, 0.04, 0.16, 1.0], // Deep midnight violet
+        [0.22, 0.08, 0.38, 1.0], // Royal orchid
+        [0.55, 0.15, 0.65, 1.0], // Glowing magenta
+        [0.85, 0.35, 0.75, 1.0], // Vivid neon fuchsia
+        [0.95, 0.70, 0.85, 1.0], // Champagne rose
+        [1.00, 0.94, 0.96, 1.0]  // Brilliant white-gold crest
+      ],
+      inferno: [
+        [0.06, 0.02, 0.02, 1.0], // Deep obsidian
+        [0.35, 0.06, 0.08, 1.0], // Deep crimson
+        [0.82, 0.18, 0.12, 1.0], // Molten scarlet
+        [0.96, 0.48, 0.10, 1.0], // Hot amber
+        [0.98, 0.84, 0.22, 1.0], // Brilliant gold
+        [1.00, 0.98, 0.80, 1.0]  // Plasma white
+      ],
+      frost: [
+        [0.02, 0.04, 0.10, 1.0], // Abyssal navy
+        [0.08, 0.20, 0.45, 1.0], // Cobalt
+        [0.12, 0.50, 0.80, 1.0], // Cerulean
+        [0.22, 0.78, 0.95, 1.0], // Electric cyan
+        [0.65, 0.92, 0.98, 1.0], // Ice blue
+        [0.95, 0.99, 1.00, 1.0]  // Crystalline white
+      ]
+    };
+
+    let currentPalette = 'violet';
+
+    window.setPalette = function(name) {
+      if (palettes[name]) {
+        currentPalette = name;
+        updatePaletteUniforms();
+      }
+    };
+
+    function updatePaletteUniforms() {
+      const p = palettes[currentPalette];
+      gl.uniform1i(uColorsCountLoc, p.length);
+      const flat = [];
+      p.forEach(col => flat.push(...col));
+      gl.uniform4fv(uColorsLoc, new Float32Array(flat));
+    }
+
+    updatePaletteUniforms();
+    gl.uniform1f(uAngleLoc, -25.0);
+    gl.uniform1f(uInnerGlowLoc, 1.2);
+    gl.uniform1f(uContourLoc, 0.65);
+
+    // 3. Render High-Resolution 2D Text Mask for 'DESTINY' with Enlarged Typography
+    const textCanvas = document.createElement('canvas');
+    textCanvas.width = 1600;
+    textCanvas.height = 420;
+    const ctx = textCanvas.getContext('2d');
+
+    function drawTextMask() {
+      ctx.clearRect(0, 0, textCanvas.width, textCanvas.height);
+      ctx.fillStyle = '#ffffff';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      
+      let fontSize = 310;
+      ctx.font = `900 ${fontSize}px "Outfit", sans-serif`;
+      let metrics = ctx.measureText('DESTINY');
+      const targetWidth = textCanvas.width * 0.94;
+      if (metrics.width > targetWidth) {
+        fontSize = Math.floor(fontSize * (targetWidth / metrics.width));
+        ctx.font = `900 ${fontSize}px "Outfit", sans-serif`;
+      }
+      ctx.letterSpacing = '-2px';
+      ctx.fillText('DESTINY', textCanvas.width / 2, textCanvas.height / 2 + 6);
+    }
+
+    // Load Outfit font before initial draw
+    document.fonts.ready.then(() => {
+      drawTextMask();
+      uploadTexture();
+    });
+
+    const texture = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, texture);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+
+    function uploadTexture() {
+      gl.bindTexture(gl.TEXTURE_2D, texture);
+      gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, textCanvas);
+    }
+
+    drawTextMask();
+    uploadTexture();
+
+    // Resize Canvas
+    function resize() {
+      const rect = canvas.getBoundingClientRect();
+      const dpr = window.devicePixelRatio || 1;
+      canvas.width = rect.width * dpr;
+      canvas.height = rect.height * dpr;
+      gl.viewport(0, 0, canvas.width, canvas.height);
+    }
+    window.addEventListener('resize', resize);
+    resize();
+
+    // 4. Render Animation Loop
+    let startTime = performance.now();
+    function animate() {
+      const elapsed = (performance.now() - startTime) / 1000.0;
+      gl.uniform1f(uTimeLoc, elapsed);
+
+      gl.clearColor(0.0, 0.0, 0.0, 0.0);
+      gl.clear(gl.COLOR_BUFFER_BIT);
+
+      gl.drawArrays(gl.TRIANGLES, 0, 6);
+      requestAnimationFrame(animate);
+    }
+    requestAnimationFrame(animate);
+  </script>
+</body>
+</html>

@@ -1,0 +1,26 @@
+# Python virtual environments & caches
+backend/venv/
+venv/
+.venv/
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+
+# Node dependencies
+node_modules/
+package-lock.json
+
+# OS & editor files
+.DS_Store
+.vscode/
+.idea/
+
+# Non-essential research / duplicate / backup files
+secondary research/
+primary research/
+stl/
+index_backup_stable.html
+*.pptx
+*.pdf
+Gemini_Generated_Image_*.png
